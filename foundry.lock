@@ -1,0 +1,5 @@
+{
+  "lib/forge-std": {
+    "rev": "ee93fdc45d1e5e4dee883afe0103109881a83549"
+  }
+}

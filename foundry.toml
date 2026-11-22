@@ -1,0 +1,27 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["lib"]
+# Exact compiler, no auto-detection. hedger/flash_exercise.py embeds V3Quoter's runtime code as built
+# with these settings (bytecode_hash none, no CBOR metadata), so changing them changes that code.
+solc_version = "0.8.26"
+auto_detect_solc = false
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 10000
+via_ir = false
+bytecode_hash = "none"
+cbor_metadata = false
+
+# test/Artifacts.t.sol and test/fork/Routes.t.sol read the published files.
+fs_permissions = [{ access = "read", path = "./routes" }, { access = "read", path = "./artifacts" }]
+
+[fuzz]
+runs = 256
+
+# Fork tests read the key from the environment at run time; it is never written to any file.
+#   ALCHEMY_API_KEY=... forge test --match-path 'test/fork/*'
+# They skip themselves when ALCHEMY_API_KEY is unset.
+[rpc_endpoints]
+base = "https://base-mainnet.g.alchemy.com/v2/${ALCHEMY_API_KEY}"

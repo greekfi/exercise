@@ -1,0 +1,539 @@
+{
+  "chain_id": 8453,
+  "venue": "aerodrome_cl",
+  "factory": "0x9CB220581b91b0C83223012FE69688b92aD07a76",
+  "measured": "2026-11-21 (Base block ~60.62M, a Saturday; Hyperliquid marks). See research/aerodrome-flash.md",
+  "rule": "deepest pool on the factory with >= $5k sell depth within 1% of the mark; LSTs through WETH, whose WETH/USDC leg is $500k sell / $1M buy",
+  "excluded": [
+    "ezETH",
+    "BIRDc",
+    "BMNRc",
+    "CBRSc",
+    "GMEc",
+    "NOWc",
+    "RDDTc",
+    "RIVNc",
+    "RKLBc",
+    "SKHYc"
+  ],
+  "routes": [
+    {
+      "symbol": "WETH",
+      "underlying": "0x4200000000000000000000000000000000000006",
+      "pools": [
+        "0x4A7af46bC8aBc00048c6c7920a1488DAF568366c"
+      ],
+      "tokens": [
+        "0x4200000000000000000000000000000000000006",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 500000,
+        "buy": 1000000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "cbBTC",
+      "underlying": "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
+      "pools": [
+        "0x784E539F15Ca2D19449a6311c5dAb6cF37d8f1ba"
+      ],
+      "tokens": [
+        "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 250000,
+        "buy": 250000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "cbETH",
+      "underlying": "0x2Ae3F1Ec7F1F5012CFEab0185bfc7aa3cf0DEc22",
+      "pools": [
+        "0x03bf20662F76312aEc31EF28d4a024E1ECa108Af",
+        "0x4A7af46bC8aBc00048c6c7920a1488DAF568366c"
+      ],
+      "tokens": [
+        "0x2Ae3F1Ec7F1F5012CFEab0185bfc7aa3cf0DEc22",
+        "0x4200000000000000000000000000000000000006",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 250000,
+        "buy": 1000000,
+        "of": "first pool"
+      }
+    },
+    {
+      "symbol": "weETH",
+      "underlying": "0x04C0599Ae5A44757c0af6F9eC3b93da8976c150A",
+      "pools": [
+        "0x9cd20a2E22106764fFf15d8A62365416279D36a6",
+        "0x4A7af46bC8aBc00048c6c7920a1488DAF568366c"
+      ],
+      "tokens": [
+        "0x04C0599Ae5A44757c0af6F9eC3b93da8976c150A",
+        "0x4200000000000000000000000000000000000006",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 50000,
+        "buy": 10000,
+        "of": "first pool"
+      }
+    },
+    {
+      "symbol": "wstETH",
+      "underlying": "0xc1CBa3fCea344f92D9239c08C0568f6F2F0ee452",
+      "pools": [
+        "0x7f5964d8130D4F0c2ed9e7A4d6516bDdC218ce95",
+        "0x4A7af46bC8aBc00048c6c7920a1488DAF568366c"
+      ],
+      "tokens": [
+        "0xc1CBa3fCea344f92D9239c08C0568f6F2F0ee452",
+        "0x4200000000000000000000000000000000000006",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 25000,
+        "buy": 2500,
+        "of": "first pool"
+      }
+    },
+    {
+      "symbol": "AAOIc",
+      "underlying": "0xb200000000000000000000cf36D05963A3E2205c",
+      "pools": [
+        "0xfb35D41801893197b5A4d477D0Bf6737D2AD6106"
+      ],
+      "tokens": [
+        "0xb200000000000000000000cf36D05963A3E2205c",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 25000,
+        "buy": 25000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "AAPLc",
+      "underlying": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+      "pools": [
+        "0xF5FCB9CDAFcE67d50AfEf298F88E709d2B946BA6"
+      ],
+      "tokens": [
+        "0xb200000000000000000000C2e324d24d7eEcd1fb",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 100000,
+        "buy": 100000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "AMDc",
+      "underlying": "0xB2000000000000000000000d8Ce462E99ee7A47B",
+      "pools": [
+        "0x138Cb591C4A7D854D796E1906af8228d84CB7642"
+      ],
+      "tokens": [
+        "0xB2000000000000000000000d8Ce462E99ee7A47B",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 50000,
+        "buy": 100000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "AMZNc",
+      "underlying": "0xb200000000000000000000d9192b6B456483C2E8",
+      "pools": [
+        "0x532e0F46d1e528507FC9454d5847C231f23bDDf6"
+      ],
+      "tokens": [
+        "0xb200000000000000000000d9192b6B456483C2E8",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 100000,
+        "buy": 250000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "AVGOc",
+      "underlying": "0xB200000000000000000000Fc737aeA6196aB5a4c",
+      "pools": [
+        "0x086A1447D0851F0aeA9D09D6c547fEC8E97be413"
+      ],
+      "tokens": [
+        "0xB200000000000000000000Fc737aeA6196aB5a4c",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 50000,
+        "buy": 10000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "BEc",
+      "underlying": "0xb20000000000000000000016f9dfe862feBA122b",
+      "pools": [
+        "0xDe2BfE5409aD9e825cdB3562A06EDaFb9d753DFc"
+      ],
+      "tokens": [
+        "0xb20000000000000000000016f9dfe862feBA122b",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 25000,
+        "buy": 5000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "CRCLc",
+      "underlying": "0xB20000000000000000000019f6E7C675b73C2e4D",
+      "pools": [
+        "0x294666AD6a415E8C33Af801225c04079BB4f1133"
+      ],
+      "tokens": [
+        "0xB20000000000000000000019f6E7C675b73C2e4D",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 25000,
+        "buy": 10000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "CRWVc",
+      "underlying": "0xB200000000000000000000F111184A74720787E6",
+      "pools": [
+        "0x4D942B4239e0894E5a80ca2b3944e3467F4Ee464"
+      ],
+      "tokens": [
+        "0xB200000000000000000000F111184A74720787E6",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 5000,
+        "buy": 2500,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "GOOGLc",
+      "underlying": "0xb2000000000000000000002D0BA3164cc74f58B7",
+      "pools": [
+        "0x16c70F04C3080a127486Cdf5a4C33c066bBF47C3"
+      ],
+      "tokens": [
+        "0xb2000000000000000000002D0BA3164cc74f58B7",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 100000,
+        "buy": 250000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "HIMSc",
+      "underlying": "0xB20000000000000000000043a599976181Bcf336",
+      "pools": [
+        "0x41D7793FAa4Ca181B6f021423fF3F9015C00b2ff"
+      ],
+      "tokens": [
+        "0xB20000000000000000000043a599976181Bcf336",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 25000,
+        "buy": 50000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "INTCc",
+      "underlying": "0xB2000000000000000000004AFF16039bA04bdFBc",
+      "pools": [
+        "0x3D384288fA79B51De882B06B617aB7989CcAd4f3"
+      ],
+      "tokens": [
+        "0xB2000000000000000000004AFF16039bA04bdFBc",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 25000,
+        "buy": 25000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "LITEc",
+      "underlying": "0xB200000000000000000000eDA6C2c6F11E0F838f",
+      "pools": [
+        "0x16B8228cD097865d8F5A534B95e42e17D84551b0"
+      ],
+      "tokens": [
+        "0xB200000000000000000000eDA6C2c6F11E0F838f",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 10000,
+        "buy": 10000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "LLYc",
+      "underlying": "0xB200000000000000000000f1a0F91e34892E4718",
+      "pools": [
+        "0x2b7ee4623ec6AfbC1e587b2668c0ED8F3ff44949"
+      ],
+      "tokens": [
+        "0xB200000000000000000000f1a0F91e34892E4718",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 25000,
+        "buy": 25000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "METAc",
+      "underlying": "0xb2000000000000000000008bC8786B856E61707C",
+      "pools": [
+        "0xd072410fa13D242e1d53721Bcf7AF02e3455DC96"
+      ],
+      "tokens": [
+        "0xb2000000000000000000008bC8786B856E61707C",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 100000,
+        "buy": 100000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "MRNAc",
+      "underlying": "0xB200000000000000000000e215e9B76ecBA02468",
+      "pools": [
+        "0x4ae3780242F43ef63C471Fb8c2E9D30ec5fd5821"
+      ],
+      "tokens": [
+        "0xB200000000000000000000e215e9B76ecBA02468",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 10000,
+        "buy": 10000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "MRVLc",
+      "underlying": "0xB200000000000000000000eC3c4c7395Cc609813",
+      "pools": [
+        "0x611ab290422d534D9595b01e648911fefA963137"
+      ],
+      "tokens": [
+        "0xB200000000000000000000eC3c4c7395Cc609813",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 5000,
+        "buy": 5000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "MSFTc",
+      "underlying": "0xB200000000000000000000Ab99cFa739E253872B",
+      "pools": [
+        "0x2740C0faAb738F6e346e545fDE02aEF9B1A01ee7"
+      ],
+      "tokens": [
+        "0xB200000000000000000000Ab99cFa739E253872B",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 100000,
+        "buy": 100000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "MSTRc",
+      "underlying": "0xb2000000000000000000004884b426556b92883d",
+      "pools": [
+        "0x66DCd42E6314B287110922AE36cB2a8bdEECc153"
+      ],
+      "tokens": [
+        "0xb2000000000000000000004884b426556b92883d",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 50000,
+        "buy": 50000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "MUc",
+      "underlying": "0xb200000000000000000000Fd2f87532B90095211",
+      "pools": [
+        "0x41e21950362B1014bC629252ecFFF8fcA5F1646C"
+      ],
+      "tokens": [
+        "0xb200000000000000000000Fd2f87532B90095211",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 25000,
+        "buy": 25000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "NFLXc",
+      "underlying": "0xb20000000000000000000058B8c947e44011dFE6",
+      "pools": [
+        "0x67Ba8dBeDC6D7f93f0F5967Aa2420715f1edC756"
+      ],
+      "tokens": [
+        "0xb20000000000000000000058B8c947e44011dFE6",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 250000,
+        "buy": 100000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "NVDAc",
+      "underlying": "0xb20000000000000000000078ee7ce2fE4908108C",
+      "pools": [
+        "0xF668e21993f0ACd7ab00BB1cFbAeD0df28A3C8EC"
+      ],
+      "tokens": [
+        "0xb20000000000000000000078ee7ce2fE4908108C",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 50000,
+        "buy": 100000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "ORCLc",
+      "underlying": "0xb200000000000000000000347AFbA223D7B6b63C",
+      "pools": [
+        "0x62B5452E80E50B047dcF6dd3Fb6a1D266C678eB5"
+      ],
+      "tokens": [
+        "0xb200000000000000000000347AFbA223D7B6b63C",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 100000,
+        "buy": 100000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "PLTRc",
+      "underlying": "0xb2000000000000000000007d16372840dF4dAbbe",
+      "pools": [
+        "0xA0473ceD0cd1bfB857e3E04B5FA4b6aF18C5e44d"
+      ],
+      "tokens": [
+        "0xb2000000000000000000007d16372840dF4dAbbe",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 25000,
+        "buy": 50000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "SPCXc",
+      "underlying": "0xb2000000000000000000007b9fcbd005511aCBd5",
+      "pools": [
+        "0x880dB7Dda4407D99508574E680d067D1164B3cFE"
+      ],
+      "tokens": [
+        "0xb2000000000000000000007b9fcbd005511aCBd5",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 100000,
+        "buy": 100000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "TSLAc",
+      "underlying": "0xb2000000000000000000001e800a7f5189430cD0",
+      "pools": [
+        "0x7A33000372f3F028f074182CCb9d16cBEEfBF920"
+      ],
+      "tokens": [
+        "0xb2000000000000000000001e800a7f5189430cD0",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 100000,
+        "buy": 100000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "TTWOc",
+      "underlying": "0xB200000000000000000000f720C26062Bc3067Da",
+      "pools": [
+        "0x18907cAE5a9c7b45F85c5d2e1F7508C27c134f83"
+      ],
+      "tokens": [
+        "0xB200000000000000000000f720C26062Bc3067Da",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 50000,
+        "buy": 50000,
+        "of": "pool"
+      }
+    },
+    {
+      "symbol": "WDCc",
+      "underlying": "0xb2000000000000000000008fde21a1F5c69FeC0b",
+      "pools": [
+        "0x8468bFD8A3c5bB04C44dabF3329D7902F340B12b"
+      ],
+      "tokens": [
+        "0xb2000000000000000000008fde21a1F5c69FeC0b",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 5000,
+        "buy": 5000,
+        "of": "pool"
+      }
+    }
+  ]
+}
