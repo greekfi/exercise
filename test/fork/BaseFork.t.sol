@@ -26,11 +26,15 @@ interface IGreekFactoryV13 {
     }
 
     function createOption(CreateParams calldata p) external returns (address);
+    function addPermissions(address operator, uint256 mask) external;
+    function owner() external view returns (address);
+    function pause(uint256 mask) external;
 }
 
 interface IGreekOptionV13 is IERC20 {
     error InvalidExercise();
     error ExerciseWindowClosed();
+    error Unauthorized();
 
     function mint(uint256 amount) external;
     function receipt() external view returns (address);
@@ -52,7 +56,8 @@ contract BaseForkTest is Test {
     uint256 constant FORK_BLOCK = 60_625_000;
 
     address constant FACTORY_V13 = 0x9999999999906A9a5B3CFB1151Ac6812B3042191;
-    address constant FACTORY_V20 = 0x9999999999995aa18A8944e311ce792a9b90A8b1;
+    uint256 constant PERM_EXERCISE = 1 << 4; // Permissions.sol, Perm
+    uint256 constant PAUSE_TRANSFER = 1 << 4; // Permissions.sol, Pause
     address constant WETH = 0x4200000000000000000000000000000000000006;
     address constant USDC = 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913;
     address constant CBETH = 0x2Ae3F1Ec7F1F5012CFEab0185bfc7aa3cf0DEc22;
@@ -74,8 +79,10 @@ contract BaseForkTest is Test {
 
     GreekFlashExerciser ex;
     V3Quoter q;
-    address owner = makeAddr("owner");
+    address holder = makeAddr("holder");
+    address holder2 = makeAddr("holder2");
     address writer = makeAddr("writer");
+    address attacker = makeAddr("attacker");
     uint40 expiry;
 
     function setUp() public {
@@ -84,9 +91,10 @@ contract BaseForkTest is Test {
             return;
         }
         vm.createSelectFork("base", FORK_BLOCK);
-        ex = new GreekFlashExerciser(owner, FACTORY_V13, FACTORY_V20);
+        ex = new GreekFlashExerciser(FACTORY_V13);
         q = new V3Quoter();
         expiry = uint40(block.timestamp + 1 days);
+        _grant(holder);
     }
 
     // ---------------------------------------------------------------- calls
@@ -132,47 +140,46 @@ contract BaseForkTest is Test {
     // ---------------------------------------------------------------- reverts
 
     function test_fork_realHeldOption_otmReverts() public {
-        // The maker's real cbETH C2067, handed to the test owner. cbETH < 2067 at the fork: no profit.
+        // The maker's real cbETH C2067, handed to the test holder. cbETH < 2067 at the fork: no profit.
         uint256 held = IERC20(CBETH_C2067).balanceOf(MAKER);
         assertGt(held, 0);
         vm.prank(MAKER);
-        IERC20(CBETH_C2067).transfer(owner, held);
+        IERC20(CBETH_C2067).transfer(holder, held);
         address[] memory path = _two(CBETH_WETH, WETH_USDC);
 
         // before expiry: the option's own window check
-        _approve(CBETH_C2067, held);
-        vm.prank(owner);
+        vm.prank(holder);
         vm.expectRevert(IGreekOptionV13.InvalidExercise.selector);
         ex.flashExercise(CBETH_C2067, held, path, 0, block.timestamp);
 
         // in the window: exercisable, but the sale does not cover the strike
         vm.warp(CBETH_C2067_EXPIRY + 300);
-        vm.prank(owner);
+        vm.prank(holder);
         vm.expectRevert();
         ex.flashExercise(CBETH_C2067, held, path, 0, block.timestamp);
 
         // after the deadline
         vm.warp(CBETH_C2067_EXPIRY + 3601);
-        vm.prank(owner);
+        vm.prank(holder);
         vm.expectRevert(IGreekOptionV13.ExerciseWindowClosed.selector);
         ex.flashExercise(CBETH_C2067, held, path, 0, block.timestamp);
-        assertEq(IERC20(CBETH_C2067).balanceOf(owner), held, "owner keeps the options on every revert");
+        assertEq(IERC20(CBETH_C2067).balanceOf(holder), held, "the holder keeps the options on every revert");
     }
 
-    function test_fork_minProfit_wrongCaller_spoof_deadline() public {
+    function test_fork_minProfit_noGrant_spoof_deadline() public {
         address opt = _write(WETH, USDC, 1200e18, false, 2e18);
         vm.warp(expiry + 300);
         address[] memory path = _one(WETH_USDC);
         (uint256 usdcOut,) = q.quote(WETH_USDC, WETH, int256(2e18));
         uint256 profit = usdcOut - 2400e6;
-        _approve(opt, 2e18);
 
-        vm.prank(owner);
+        vm.prank(holder);
         vm.expectRevert(abi.encodeWithSelector(GreekFlashExerciser.ProfitBelowMin.selector, profit, profit + 1));
         ex.flashExercise(opt, 2e18, path, profit + 1, block.timestamp);
 
+        // a caller who never granted Perm.EXERCISE: the option refuses the exerciser
         vm.prank(writer);
-        vm.expectRevert(GreekFlashExerciser.Unauthorized.selector);
+        vm.expectRevert(IGreekOptionV13.Unauthorized.selector);
         ex.flashExercise(opt, 2e18, path, 0, block.timestamp);
 
         // the real pool, outside our call
@@ -180,9 +187,70 @@ contract BaseForkTest is Test {
         vm.expectRevert(GreekFlashExerciser.Unauthorized.selector);
         ex.uniswapV3SwapCallback(1, -1, "");
 
-        vm.prank(owner);
+        vm.prank(holder);
         vm.expectRevert(GreekFlashExerciser.DeadlinePassed.selector);
         ex.flashExercise(opt, 2e18, path, 0, block.timestamp - 1);
+    }
+
+    // ---------------------------------------------------------------- shared use
+
+    function test_fork_twoHolders_sameDeployment() public {
+        address a = _write(WETH, USDC, 1200e18, false, 2e18);
+        address b = _writeTo(holder2, CBBTC, USDC, 50_000e18, false, 0.05e8);
+        _grant(holder2);
+        vm.warp(expiry + 300);
+
+        uint256 before = IERC20(USDC).balanceOf(holder2);
+        vm.prank(holder2);
+        uint256 profit = ex.flashExercise(b, 0.05e8, _one(CBBTC_USDC), 1, block.timestamp);
+        assertEq(IERC20(USDC).balanceOf(holder2) - before, profit, "the second holder got their profit");
+        assertEq(IERC20(a).balanceOf(holder), 2e18, "the first holder's options are untouched");
+
+        _run(a, 2e18, _one(WETH_USDC), 1);
+        _assertClean(a, WETH);
+        _assertClean(b, CBBTC);
+    }
+
+    function test_fork_transferPaused_stillExercises() public {
+        // Exercise burns the holder's options in place, so pausing transfers doesn't stop it.
+        address opt = _write(WETH, USDC, 1200e18, false, 2e18);
+        vm.warp(expiry + 300);
+        vm.prank(IGreekFactoryV13(FACTORY_V13).owner());
+        IGreekFactoryV13(FACTORY_V13).pause(PAUSE_TRANSFER);
+
+        vm.prank(holder);
+        vm.expectRevert();
+        IERC20(opt).transfer(writer, 1);
+
+        _run(opt, 2e18, _one(WETH_USDC), 1);
+        _assertClean(opt, WETH);
+    }
+
+    function test_fork_cannotExerciseAnotherHoldersOptions() public {
+        // The attacker has a grant of their own and names the holder's option: only the caller's own
+        // balance can be burned, and the attacker has none.
+        address opt = _write(WETH, USDC, 1200e18, false, 2e18);
+        vm.warp(expiry + 300);
+        _grant(attacker);
+        vm.prank(attacker);
+        vm.expectRevert();
+        ex.flashExercise(opt, 2e18, _one(WETH_USDC), 0, block.timestamp);
+        assertEq(IERC20(opt).balanceOf(holder), 2e18);
+    }
+
+    function test_fork_rewrittenContext_cannotExerciseAnotherHolder() public {
+        // The attacker routes through their own pool, which pays the strike and calls back with the
+        // context renamed to the holder (who has granted Perm.EXERCISE). If that were accepted the pool
+        // would take the holder's 2 WETH for the 2,400 USDC strike.
+        address opt = _write(WETH, USDC, 1200e18, false, 2e18);
+        vm.warp(expiry + 300);
+        RewritingPool evil = new RewritingPool(WETH, USDC, holder);
+        deal(USDC, address(evil), 2400e6);
+        vm.prank(attacker);
+        vm.expectRevert(GreekFlashExerciser.Unauthorized.selector);
+        ex.flashExercise(opt, 2e18, _one(address(evil)), 0, block.timestamp);
+        assertEq(IERC20(opt).balanceOf(holder), 2e18);
+        assertEq(IERC20(WETH).balanceOf(address(evil)), 0);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -223,8 +291,12 @@ contract BaseForkTest is Test {
         _assertClean(opt, underlying);
     }
 
-    /// Create a European option on the real factory and give `owner` `amount` longs, written by `writer`.
-    function _write(address coll, address cons, uint256 strike, bool isPut, uint256 amount)
+    function _write(address coll, address cons, uint256 strike, bool isPut, uint256 amount) internal returns (address) {
+        return _writeTo(holder, coll, cons, strike, isPut, amount);
+    }
+
+    /// Create a European option on the real factory and give `to` `amount` longs, written by `writer`.
+    function _writeTo(address to, address coll, address cons, uint256 strike, bool isPut, uint256 amount)
         internal
         returns (address opt)
     {
@@ -234,9 +306,9 @@ contract BaseForkTest is Test {
         vm.startPrank(writer);
         IERC20(coll).approve(FACTORY_V13, amount);
         IGreekOptionV13(opt).mint(amount);
-        IERC20(opt).transfer(owner, amount);
+        IERC20(opt).transfer(to, amount);
         vm.stopPrank();
-        assertEq(IERC20(opt).balanceOf(owner), amount);
+        assertEq(IERC20(opt).balanceOf(to), amount);
     }
 
     function _one(address a) internal pure returns (address[] memory p) {
@@ -249,24 +321,24 @@ contract BaseForkTest is Test {
         (p[0], p[1]) = (a, b);
     }
 
-    function _approve(address opt, uint256 amount) internal {
-        vm.prank(owner);
-        IERC20(opt).approve(address(ex), amount);
+    /// The one-time setup a holder does: let the exerciser exercise their options.
+    function _grant(address who) internal {
+        vm.prank(who);
+        IGreekFactoryV13(FACTORY_V13).addPermissions(address(ex), PERM_EXERCISE);
     }
 
     function _run(address opt, uint256 amount, address[] memory path, uint256 minProfit)
         internal
         returns (uint256 profit)
     {
-        _approve(opt, amount);
-        uint256 before = IERC20(USDC).balanceOf(owner);
-        vm.prank(owner);
+        uint256 before = IERC20(USDC).balanceOf(holder);
+        vm.prank(holder);
         uint256 g = gasleft();
         profit = ex.flashExercise(opt, amount, path, minProfit, block.timestamp + 120);
         emit log_named_uint("flashExercise gas", g - gasleft());
-        assertEq(IERC20(USDC).balanceOf(owner) - before, profit, "owner received the profit");
+        assertEq(IERC20(USDC).balanceOf(holder) - before, profit, "the holder received the profit");
         emit log_named_decimal_uint("profit (USDC)", profit, 6);
-        assertEq(IERC20(opt).balanceOf(owner), 0, "owner's options exercised");
+        assertEq(IERC20(opt).balanceOf(holder), 0, "the holder's options exercised");
     }
 
     function _assertClean(address opt, address underlying) internal view {
@@ -274,10 +346,30 @@ contract BaseForkTest is Test {
         assertEq(IERC20(USDC).balanceOf(e), 0, "usdc left");
         assertEq(IERC20(WETH).balanceOf(e), 0, "weth left");
         assertEq(IERC20(underlying).balanceOf(e), 0, "underlying left");
-        assertEq(IERC20(underlying).balanceOf(owner), 0, "nothing unsold came back");
+        assertEq(IERC20(underlying).balanceOf(holder), 0, "nothing unsold came back");
         assertEq(IERC20(opt).balanceOf(e), 0, "options left");
-        assertEq(IERC20(opt).allowance(owner, e), 0, "option allowance left");
         assertEq(IERC20(USDC).allowance(e, FACTORY_V13), 0, "usdc allowance left");
         assertEq(IERC20(underlying).allowance(e, FACTORY_V13), 0, "underlying allowance left");
+    }
+}
+
+/// A hostile pool: pays the strike itself and calls back with the context renamed to `victim`, asking for
+/// the collateral.
+contract RewritingPool {
+    address public immutable token0;
+    address public immutable token1;
+    address immutable victim;
+
+    constructor(address t0, address t1, address v) {
+        (token0, token1, victim) = (t0, t1, v);
+    }
+
+    function swap(address to, bool, int256, uint160, bytes calldata data) external returns (int256, int256) {
+        GreekFlashExerciser.Ctx memory c = abi.decode(data, (GreekFlashExerciser.Ctx));
+        c.holder = victim;
+        require(IERC20(token1).transfer(to, c.strike));
+        (int256 a0, int256 a1) = (int256(c.amount), -int256(c.strike));
+        GreekFlashExerciser(to).uniswapV3SwapCallback(a0, a1, abi.encode(c));
+        return (a0, a1);
     }
 }

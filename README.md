@@ -1,9 +1,9 @@
 # exercise: flash-funded exercise of Greek options
 
-`GreekFlashExerciser` exercises an in-the-money Greek option its owner holds, funded by v3-style flash
-swaps on Aerodrome Slipstream (Base), in one transaction. The holder does not need the strike in its
-wallet, and there is no lender: the pool pays out first, calls back, and is paid before the callback
-returns.
+`GreekFlashExerciser` exercises an in-the-money Greek option for whoever holds it, funded by v3-style
+flash swaps on Aerodrome Slipstream (Base), in one transaction. The holder does not need the strike in
+its wallet, and there is no lender: the pool pays out first, calls back, and is paid before the callback
+returns. One deployment serves every holder. It has no owner and no admin.
 
 Exercise pays the consideration and returns the collateral, so both directions swap first, over a
 route of one or two pools ordered from the underlying to USDC:
@@ -16,15 +16,15 @@ route of one or two pools ordered from the underlying to USDC:
   second (WETH/USDC), the exercise runs in the innermost callback, then each pool is paid on the
   way out. A call sells what the first pool paid; a put buys what the first pool is owed.
 
-A pool checks it was paid after its callback, so a wrong pool, an OTM option or a pool that can't fill
-reverts the whole tx. Then `profit >= minProfit` is checked. The swaps run to the min/max price;
-`minProfit` is the slippage bound.
+A pool checks it was paid after its callback, so a wrong pool or an OTM option reverts the whole tx.
+Every swap must fill in full (`PartialFill`), so USDC is the only thing that comes back. Then
+`profit >= minProfit` is checked. The swaps run to the min/max price; `minProfit` is the slippage bound.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `src/GreekFlashExerciser.sol` | The exerciser. One deployment per holder: the owner is immutable |
+| `src/GreekFlashExerciser.sol` | The exerciser. One shared deployment: the caller is the holder |
 | `src/V3Quoter.sol` | Never deployed: quotes a pool by calling its real `swap` and reverting out of the callback |
 | `artifacts/V3Quoter.runtime.hex` | Its runtime code, for an `eth_call` state override; `test/Artifacts.t.sol` keeps it equal to the build |
 | `routes/base.json` | The 32 routes (pools, token path, measured depth) and what was left out |
@@ -37,17 +37,20 @@ greekfi/maker vendors `routes/base.json` and `artifacts/V3Quoter.runtime.hex` in
 quotes the routes (eth_call of `V3Quoter` under a state override) and builds the calldata. To ship a
 change here to the maker: merge here, copy the two files, update `SOURCE`, run the maker's tests.
 
+A consumer grants the exerciser `Perm.EXERCISE` once per holder address (see "Permissions and
+approvals") and then sends only `flashExercise`. There is no per-option approve.
+
 ## Interface
 
 ```solidity
 function flashExercise(
-    address option,      // Greek option from a trusted factory (v1.3, plus v2.0 if configured)
+    address option,      // Greek v1.3 option the caller holds
     uint256 amount,      // option tokens, raw (option decimals = collateral decimals)
-    address[] pools,     // 1 or 2 v3-style pools, the underlying's first, ending in USDC
-    uint256 minProfit,   // USDC raw the owner must net, else ProfitBelowMin
+    address[] pools,     // 1 or 2 different v3-style pools, the underlying's first, ending in USDC
+    uint256 minProfit,   // USDC raw the caller must net, else ProfitBelowMin
     uint256 deadline     // unix seconds, else DeadlinePassed
-) external returns (uint256 profit); // owner only
-constructor(address owner, address factory0, address factory1);
+) external returns (uint256 profit); // sent to the caller
+constructor(address factory);
 ```
 
 The contract calls only `token0()`, `token1()` and `swap()` on a pool and implements
@@ -59,28 +62,44 @@ the callback name) and Uniswap v3 itself. The routes use Aerodrome's "Canonical 
 `V3Quoter` is never deployed. It quotes a pool by calling its real `swap` and reverting out of the
 callback, so a quote equals what the exerciser gets in the same block.
 
-## Approvals
+## Permissions and approvals
 
-- The owner calls `option.approve(exerciser, amount)` before each call, for the exact amount. The
-  contract pulls exactly `amount` with `transferFrom`.
-- Inside the innermost callback the contract approves the option's factory for exactly the strike
+- Each holder grants the exerciser `Perm.EXERCISE` (bit 16) once, on the Greek factory:
+  `factory.addPermissions(exerciser, 16)`. There is no per-option approve. The contract calls
+  `option.exerciseFor(holder, amount)`, which burns the holder's options in place. The options never
+  move, so a TRANSFER pause on the factory does not block a flash exercise.
+- The grant is standing and covers every option of that factory. The contract uses it only for the
+  address that called `flashExercise` (next section). To revoke it, call
+  `factory.setPermissions(exerciser, mask)` with bit 16 left out.
+- Inside the innermost callback the contract approves the factory for exactly the strike
   (`toConsideration(amount, true)`) and resets it to 0 right after the exercise.
 
 ## Safety properties (tested)
 
-- `flashExercise` is owner-only (`Unauthorized`). The owner is immutable; to change it, redeploy.
+- Anyone can call `flashExercise`. The holder is always `msg.sender`: only the caller's options are
+  burned and the profit goes to the caller. A caller who names another holder's option has nothing to
+  burn and reverts.
+- The call's context (holder, option, amount, strike, pools) is hashed into transient storage before
+  the first swap, and every callback must present data with that hash (`Unauthorized`). A pool that
+  calls back with a different holder is refused.
 - `uniswapV3SwapCallback` runs only when `msg.sender` is the pool this contract is calling right now:
-  the address is put in transient storage just before each `swap` and cleared on first use, so a stray
-  caller, a pool outside our call, or a pool calling back twice is refused.
-- The pools are not checked against a factory on chain: the owner chooses them, from
-  `routes/base.json` (`test/fork/Routes.t.sol` checks every route's factory and tokens).
-- The option must come from a trusted factory (`factory0`/`factory1`, immutable), the factory must
-  list its receipt (`receipts(r)`), and the receipt must point back at the option (`UntrustedOption`).
-- Route length 1 or 2 (`BadRoute`). An OTM exercise reverts (the strike can't be paid, or the
-  buy-back costs more than the put paid).
-- After each call the USDC, the underlying and (two pools) WETH are swept to the owner, so a partial
-  fill hands back what wasn't sold. No allowances remain. The contract holds no ETH and has no
-  `receive`.
+  the address is put in transient storage just before each `swap`, cleared on first use and cleared
+  again when the swap returns, so a stray caller, a pool outside our call, or a pool calling back
+  twice is refused.
+- `flashExercise` can't be entered while a call is open (`Reentered`). The lock is released at the end,
+  so one transaction can make several calls in a row.
+- The pools are not checked against a factory on chain: the caller chooses them, from
+  `routes/base.json` (`test/fork/Routes.t.sol` checks every route's factory and tokens). A hostile pool
+  can only cost the caller who routed through it.
+- The option must be the factory's (`factory`, immutable): the factory must list its receipt
+  (`receipts(r)`) and the receipt must point back at the option (`UntrustedOption`).
+- One pool, or two different pools, and a pool must be owed exactly one of its two tokens
+  (`BadRoute`). An OTM exercise reverts (the strike can't be paid, or the buy-back costs more than the
+  put paid).
+- Every swap must fill in full (`PartialFill`), so only USDC is left to hand back, and the whole USDC
+  balance goes to the caller. A call leaves nothing behind. Anything sent to the contract by mistake
+  is free for anyone: USDC goes to the next caller, any other token to a caller routing through their
+  own pool. No allowances remain. The contract holds no ETH and has no `receive`.
 
 ## Pins
 
@@ -111,18 +130,21 @@ from the factory, trade the route's tokens, have liquidity, and end in USDC. `te
 pins block 60,625,000 and run against the real Aerodrome pools and the real v1.3 factory.
 Covered: WETH and cbBTC (8 decimals) calls and puts on one pool; cbETH, weETH and wstETH calls and
 cbETH and weETH puts through WETH; the maker's real held cbETH C2067, which reverts before expiry, in
-the window (OTM at the fork block) and after the deadline; minProfit, wrong caller, a callback from
-the real pool outside our call, and the deadline. Profit equals `V3Quoter`'s quote less the strike,
-to the unit.
+the window (OTM at the fork block) and after the deadline; minProfit, a caller with no grant, a callback
+from the real pool outside our call, and the deadline; two holders on one deployment; a flash exercise
+while the factory has transfers paused; a caller naming another holder's option; and a hostile pool
+that calls back with the holder rewritten. Profit equals `V3Quoter`'s quote less the strike, to the
+unit.
 
 The Coinbase tokenized stocks can't be forked: their code is the single byte `0xef` and the Base node
 implements the token natively (a forked EVM can't run it). Their pools take the same callback; the
 quote path for them is checked against the live chain (eth_call), and the token's `transfer` and
 `approve` return `true` like a standard ERC-20.
 
-Unit tests also cover both token orders in every pool, partial fills (the unsold underlying or WETH
-comes back), a route that never reaches USDC, a stray contract calling back mid-swap, and a pool
-replaying its callback.
+Unit tests also cover both token orders in every pool, a partial fill on either pool, a route that
+never reaches USDC, the same pool twice, a stray contract calling back mid-swap, a pool replaying its
+callback, a pool reentering `flashExercise`, a pool claiming both tokens, a pool that returns without
+calling back, and a token that tries both entry points from inside every transfer.
 
 ## Base addresses (verified on chain, block ~60.62M)
 
@@ -131,19 +153,21 @@ replaying its callback.
 | Aerodrome Slipstream CL factory | `0x9CB220581b91b0C83223012FE69688b92aD07a76` |
 | WETH/USDC (ts 50), the second pool of every LST route | `0x4A7af46bC8aBc00048c6c7920a1488DAF568366c` |
 | Greek factory v1.3 | `0x9999999999906A9a5B3CFB1151Ac6812B3042191` |
-| Greek factory v2.0 (legacy) | `0x9999999999995aa18A8944e311ce792a9b90A8b1` |
 | WETH | `0x4200000000000000000000000000000000000006` |
 | USDC | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` |
 
-## Deploying (not done yet for the maker)
+## Deploying (not done yet)
 
 ```sh
 forge create src/GreekFlashExerciser.sol:GreekFlashExerciser \
-  --rpc-url "https://base-mainnet.g.alchemy.com/v2/$ALCHEMY_API_KEY" --account <holder keystore> \
-  --constructor-args <holder EOA> 0x9999999999906A9a5B3CFB1151Ac6812B3042191 \
-  0x9999999999995aa18A8944e311ce792a9b90A8b1
+  --rpc-url "https://base-mainnet.g.alchemy.com/v2/$ALCHEMY_API_KEY" --account <deployer keystore> \
+  --constructor-args 0x9999999999906A9a5B3CFB1151Ac6812B3042191
 ```
 
-The deploy costs about 1.4M gas (estimated on Base). A flash exercise costs about 0.50-0.53M gas on one pool and 0.76-0.97M on two in the fork tests, plus
-the approve. Send it with a low priority fee: the Aerodrome pools charge a fee that grows with it
-(an MEV tax), which `minProfit` must absorb.
+One deployment serves every holder. Each holder then grants it `Perm.EXERCISE` once (see "Permissions
+and approvals").
+
+The deploy costs about 1.47M gas (`forge test --gas-report`). A flash exercise costs about 0.47-0.50M
+gas on one pool and 0.73-0.93M on two in the fork tests, with no approve transaction. Send it with a
+low priority fee: the Aerodrome pools charge a fee that grows with it (an MEV tax), which `minProfit`
+must absorb.

@@ -49,19 +49,24 @@ contract MockERC20 {
         return true;
     }
 
-    function _move(address from, address to, uint256 amount) internal {
+    function _move(address from, address to, uint256 amount) internal virtual {
         balanceOf[from] -= amount;
         balanceOf[to] += amount;
         emit Transfer(from, to, amount);
     }
 }
 
-/// @dev The Greek factory's role in exercise: the registry of receipts, and the transfer hub the
-///      receipt pulls the consideration through (so holders approve the factory).
+/// @dev The Greek factory's role in exercise: the registry of receipts, the transfer hub the receipt pulls
+///      the consideration through (so payers approve the factory), and the holders' operator permissions.
 contract MockGreekFactory {
     mapping(address => bool) public receipts;
+    mapping(address account => mapping(address operator => uint256 mask)) public permissions;
 
     error InvalidAddress();
+
+    function addPermissions(address operator, uint256 mask) external {
+        permissions[msg.sender][operator] |= mask;
+    }
 
     function create(MockERC20 coll, MockERC20 cons, uint256 strike, bool isPut, uint256 expiry, uint256 window)
         external
@@ -125,6 +130,9 @@ contract MockOption is MockERC20 {
 
     error InvalidExercise();
     error ExerciseWindowClosed();
+    error Unauthorized();
+
+    uint256 constant PERM_EXERCISE = 1 << 4;
 
     constructor(address f, MockReceipt r, bool put, uint256 expiry, uint256 deadline)
         MockERC20("OPTE", "OPTE", r.collateral().decimals())
@@ -154,11 +162,17 @@ contract MockOption is MockERC20 {
         mint(to, amount);
     }
 
-    function exercise(uint256 amount) external {
+    /// @dev Option.exerciseFor from greekfi/contracts tag 1.3: burns the holder's longs, the caller pays the
+    ///      strike and gets the collateral.
+    function exerciseFor(address holder, uint256 amount) external returns (uint256) {
         if (block.timestamp < expirationDate) revert InvalidExercise();
         if (block.timestamp > exerciseDeadline) revert ExerciseWindowClosed();
-        burn(msg.sender, amount);
+        if (msg.sender != holder && MockGreekFactory(factory).permissions(holder, msg.sender) & PERM_EXERCISE == 0) {
+            revert Unauthorized();
+        }
+        burn(holder, amount);
         receiptC.exercise(msg.sender, amount);
+        return amount;
     }
 }
 
