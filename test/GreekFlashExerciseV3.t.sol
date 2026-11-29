@@ -3,17 +3,17 @@ pragma solidity 0.8.26;
 
 import {Test} from "forge-std/Test.sol";
 
-import {GreekFlashExerciser} from "../src/GreekFlashExerciser.sol";
+import {GreekFlashExerciseV3} from "../src/GreekFlashExerciseV3.sol";
 import {MockERC20, MockGreekFactory, MockOption, MockReceipt, MockV3Pool} from "./mocks/Mocks.sol";
 
 /// Unit tests against fixed-price v3-style mock pools, with mock Greek options.
-contract GreekFlashExerciserTest is Test {
+contract GreekFlashExerciseV3Test is Test {
     MockERC20 usdc;
     MockERC20 weth;
     MockERC20 wbtc; // 8 decimals
     MockERC20 lst; // 18 decimals, priced in WETH (cbETH-like)
     MockGreekFactory factory;
-    GreekFlashExerciser ex;
+    GreekFlashExerciseV3 ex;
 
     address holder = makeAddr("holder");
     address holder2 = makeAddr("holder2");
@@ -40,7 +40,7 @@ contract GreekFlashExerciserTest is Test {
         wbtc = new MockERC20("Wrapped BTC", "WBTC", 8);
         lst = new MockERC20("Liquid staked ETH", "LST", 18);
         factory = new MockGreekFactory();
-        ex = new GreekFlashExerciser(address(factory));
+        ex = new GreekFlashExerciseV3(address(factory));
         _grant(holder);
 
         btcUsdc = _pool(wbtc, usdc, 600, 1, 500); // 1e8 raw WBTC -> 60,000e6 raw USDC
@@ -150,7 +150,7 @@ contract GreekFlashExerciserTest is Test {
     function test_revert_minProfit() public {
         MockOption opt = _option(wbtc, usdc, 50_000e18, false, 0.1e8);
         vm.prank(holder);
-        vm.expectRevert(abi.encodeWithSelector(GreekFlashExerciser.ProfitBelowMin.selector, 997e6, 997e6 + 1));
+        vm.expectRevert(abi.encodeWithSelector(GreekFlashExerciseV3.ProfitBelowMin.selector, 997e6, 997e6 + 1));
         ex.flashExercise(address(opt), 0.1e8, _one(btcUsdc), 997e6 + 1, block.timestamp);
     }
 
@@ -178,7 +178,7 @@ contract GreekFlashExerciserTest is Test {
         btcUsdc.setMaxOut(5500e6);
         MockOption opt = _option(wbtc, usdc, 50_000e18, false, 0.1e8);
         vm.prank(holder);
-        vm.expectRevert(GreekFlashExerciser.PartialFill.selector);
+        vm.expectRevert(GreekFlashExerciseV3.PartialFill.selector);
         ex.flashExercise(address(opt), 0.1e8, _one(btcUsdc), 0, block.timestamp);
         assertEq(opt.balanceOf(holder), 0.1e8);
     }
@@ -187,7 +187,7 @@ contract GreekFlashExerciserTest is Test {
         wethUsdc.setMaxOut(2100e6);
         MockOption opt = _option(lst, usdc, 2000e18, false, 1e18);
         vm.prank(holder);
-        vm.expectRevert(GreekFlashExerciser.PartialFill.selector);
+        vm.expectRevert(GreekFlashExerciseV3.PartialFill.selector);
         ex.flashExercise(address(opt), 1e18, _two(lstWeth, wethUsdc), 0, block.timestamp);
         assertEq(opt.balanceOf(holder), 1e18);
     }
@@ -219,7 +219,7 @@ contract GreekFlashExerciserTest is Test {
         RewritingPool evil = new RewritingPool(address(wbtc), address(usdc), holder);
         usdc.mint(address(evil), 5000e6);
         vm.prank(attacker);
-        vm.expectRevert(GreekFlashExerciser.Unauthorized.selector);
+        vm.expectRevert(GreekFlashExerciseV3.Unauthorized.selector);
         ex.flashExercise(address(opt), 0.1e8, _one(MockV3Pool(address(evil))), 0, block.timestamp);
         assertEq(opt.balanceOf(holder), 0.1e8);
     }
@@ -229,7 +229,7 @@ contract GreekFlashExerciserTest is Test {
         ReenteringPool bad = new ReenteringPool(address(wbtc), address(usdc));
         MockOption opt = _option(wbtc, usdc, 50_000e18, false, 0.1e8);
         vm.prank(holder);
-        vm.expectRevert(GreekFlashExerciser.Reentered.selector);
+        vm.expectRevert(GreekFlashExerciseV3.Reentered.selector);
         ex.flashExercise(address(opt), 0.1e8, _one(MockV3Pool(address(bad))), 0, block.timestamp);
     }
 
@@ -266,7 +266,7 @@ contract GreekFlashExerciserTest is Test {
         BothOwedPool bad = new BothOwedPool(address(wbtc), address(usdc));
         MockOption opt = _option(wbtc, usdc, 50_000e18, false, 0.1e8);
         vm.prank(holder);
-        vm.expectRevert(GreekFlashExerciser.BadRoute.selector);
+        vm.expectRevert(GreekFlashExerciseV3.BadRoute.selector);
         ex.flashExercise(address(opt), 0.1e8, _one(MockV3Pool(address(bad))), 0, block.timestamp);
     }
 
@@ -281,19 +281,19 @@ contract GreekFlashExerciserTest is Test {
         assertEq(opt.balanceOf(holder), 0.1e8);
 
         bytes memory data = _ctx(opt, 0.1e8, 5000e6, route, address(usdc), address(wbtc));
-        vm.expectRevert(GreekFlashExerciser.Unauthorized.selector);
+        vm.expectRevert(GreekFlashExerciseV3.Unauthorized.selector);
         silent.late(address(ex), data);
     }
 
     function test_revert_callbackSpoof_directCall() public {
         vm.prank(attacker);
-        vm.expectRevert(GreekFlashExerciser.Unauthorized.selector);
+        vm.expectRevert(GreekFlashExerciseV3.Unauthorized.selector);
         ex.uniswapV3SwapCallback(1, -1, "");
     }
 
     function test_revert_callbackSpoof_fromRealPoolOutsideOurCall() public {
         vm.prank(address(btcUsdc));
-        vm.expectRevert(GreekFlashExerciser.Unauthorized.selector);
+        vm.expectRevert(GreekFlashExerciseV3.Unauthorized.selector);
         ex.uniswapV3SwapCallback(1, -1, "");
     }
 
@@ -302,7 +302,7 @@ contract GreekFlashExerciserTest is Test {
         StrayCallerPool bad = new StrayCallerPool(address(wbtc), address(usdc));
         MockOption opt = _option(wbtc, usdc, 50_000e18, false, 0.1e8);
         vm.prank(holder);
-        vm.expectRevert(GreekFlashExerciser.Unauthorized.selector);
+        vm.expectRevert(GreekFlashExerciseV3.Unauthorized.selector);
         ex.flashExercise(address(opt), 0.1e8, _one(MockV3Pool(address(bad))), 0, block.timestamp);
     }
 
@@ -311,26 +311,26 @@ contract GreekFlashExerciserTest is Test {
         btcUsdc.setReplay(true);
         MockOption opt = _option(wbtc, usdc, 50_000e18, false, 0.1e8);
         vm.prank(holder);
-        vm.expectRevert(GreekFlashExerciser.Unauthorized.selector);
+        vm.expectRevert(GreekFlashExerciseV3.Unauthorized.selector);
         ex.flashExercise(address(opt), 0.1e8, _one(btcUsdc), 0, block.timestamp);
     }
 
     function test_revert_deadline() public {
         MockOption opt = _option(wbtc, usdc, 50_000e18, false, 0.1e8);
         vm.prank(holder);
-        vm.expectRevert(GreekFlashExerciser.DeadlinePassed.selector);
+        vm.expectRevert(GreekFlashExerciseV3.DeadlinePassed.selector);
         ex.flashExercise(address(opt), 0.1e8, _one(btcUsdc), 0, block.timestamp - 1);
     }
 
     function test_revert_routeLength() public {
         MockOption opt = _option(wbtc, usdc, 50_000e18, false, 0.1e8);
         vm.startPrank(holder);
-        vm.expectRevert(GreekFlashExerciser.BadRoute.selector);
+        vm.expectRevert(GreekFlashExerciseV3.BadRoute.selector);
         ex.flashExercise(address(opt), 0.1e8, new address[](0), 0, block.timestamp);
-        vm.expectRevert(GreekFlashExerciser.BadRoute.selector);
+        vm.expectRevert(GreekFlashExerciseV3.BadRoute.selector);
         ex.flashExercise(address(opt), 0.1e8, new address[](3), 0, block.timestamp);
         // the same pool twice
-        vm.expectRevert(GreekFlashExerciser.BadRoute.selector);
+        vm.expectRevert(GreekFlashExerciseV3.BadRoute.selector);
         ex.flashExercise(address(opt), 0.1e8, _two(btcUsdc, btcUsdc), 0, block.timestamp);
         vm.stopPrank();
     }
@@ -347,7 +347,7 @@ contract GreekFlashExerciserTest is Test {
         MockGreekFactory other = new MockGreekFactory();
         MockOption opt = other.create(wbtc, usdc, 50_000e18, false, EXPIRY, WINDOW);
         vm.prank(holder);
-        vm.expectRevert(GreekFlashExerciser.UntrustedOption.selector);
+        vm.expectRevert(GreekFlashExerciseV3.UntrustedOption.selector);
         ex.flashExercise(address(opt), 1, _one(btcUsdc), 0, block.timestamp);
     }
 
@@ -357,7 +357,7 @@ contract GreekFlashExerciserTest is Test {
         MockOption opt = new MockOption(address(factory), r, false, EXPIRY, EXPIRY + WINDOW);
         r.setOption(address(opt));
         vm.prank(holder);
-        vm.expectRevert(GreekFlashExerciser.UntrustedOption.selector);
+        vm.expectRevert(GreekFlashExerciseV3.UntrustedOption.selector);
         ex.flashExercise(address(opt), 1, _one(btcUsdc), 0, block.timestamp);
     }
 
@@ -453,7 +453,7 @@ contract GreekFlashExerciserTest is Test {
         address underlying
     ) internal view returns (bytes memory) {
         return abi.encode(
-            GreekFlashExerciser.Ctx(holder, address(opt), amount, strike, route, false, stable, underlying)
+            GreekFlashExerciseV3.Ctx(holder, address(opt), amount, strike, route, false, stable, underlying)
         );
     }
 
@@ -485,7 +485,7 @@ contract StrayCallerPool is PoolStub {
 
 contract Stray {
     function poke(address ex, bytes calldata data) external {
-        GreekFlashExerciser(ex).uniswapV3SwapCallback(1, -1, data);
+        GreekFlashExerciseV3(ex).uniswapV3SwapCallback(1, -1, data);
     }
 }
 
@@ -498,11 +498,11 @@ contract RewritingPool is PoolStub {
     }
 
     function swap(address to, bool, int256, uint160, bytes calldata data) external returns (int256, int256) {
-        GreekFlashExerciser.Ctx memory c = abi.decode(data, (GreekFlashExerciser.Ctx));
+        GreekFlashExerciseV3.Ctx memory c = abi.decode(data, (GreekFlashExerciseV3.Ctx));
         c.holder = victim;
         require(MockERC20(token1).transfer(to, c.strike));
         (int256 a0, int256 a1) = (int256(c.amount), -int256(c.strike));
-        GreekFlashExerciser(to).uniswapV3SwapCallback(a0, a1, abi.encode(c));
+        GreekFlashExerciseV3(to).uniswapV3SwapCallback(a0, a1, abi.encode(c));
         return (a0, a1);
     }
 }
@@ -512,8 +512,8 @@ contract ReenteringPool is PoolStub {
     constructor(address t0, address t1) PoolStub(t0, t1) {}
 
     function swap(address to, bool, int256, uint160, bytes calldata data) external returns (int256, int256) {
-        GreekFlashExerciser.Ctx memory c = abi.decode(data, (GreekFlashExerciser.Ctx));
-        GreekFlashExerciser(to).flashExercise(c.option, c.amount, c.pools, 0, block.timestamp);
+        GreekFlashExerciseV3.Ctx memory c = abi.decode(data, (GreekFlashExerciseV3.Ctx));
+        GreekFlashExerciseV3(to).flashExercise(c.option, c.amount, c.pools, 0, block.timestamp);
         return (0, 0);
     }
 }
@@ -523,7 +523,7 @@ contract BothOwedPool is PoolStub {
     constructor(address t0, address t1) PoolStub(t0, t1) {}
 
     function swap(address to, bool, int256, uint160, bytes calldata data) external returns (int256, int256) {
-        GreekFlashExerciser(to).uniswapV3SwapCallback(1, 1, data);
+        GreekFlashExerciseV3(to).uniswapV3SwapCallback(1, 1, data);
         return (0, 0);
     }
 }
@@ -541,14 +541,14 @@ contract SilentPool is PoolStub {
     }
 
     function late(address ex, bytes calldata data) external {
-        GreekFlashExerciser(ex).uniswapV3SwapCallback(1, -1, data);
+        GreekFlashExerciseV3(ex).uniswapV3SwapCallback(1, -1, data);
     }
 }
 
 /// A token that, once armed, tries both of the exerciser's entry points on every transfer and counts the
 /// attempts that were refused with the expected error.
 contract ReenteringToken is MockERC20 {
-    GreekFlashExerciser ex;
+    GreekFlashExerciseV3 ex;
     address option;
     uint256 amount;
     address[] pools;
@@ -558,7 +558,7 @@ contract ReenteringToken is MockERC20 {
 
     constructor(string memory n, string memory s, uint8 d) MockERC20(n, s, d) {}
 
-    function arm(GreekFlashExerciser ex_, address option_, uint256 amount_, address[] memory pools_, bytes memory data_)
+    function arm(GreekFlashExerciseV3 ex_, address option_, uint256 amount_, address[] memory pools_, bytes memory data_)
         external
     {
         (ex, option, amount, pools, data) = (ex_, option_, amount_, pools_, data_);
@@ -571,11 +571,11 @@ contract ReenteringToken is MockERC20 {
             bool callbackClosed;
             try ex.flashExercise(option, amount, pools, 0, block.timestamp) {}
             catch (bytes memory err) {
-                lockHeld = bytes4(err) == GreekFlashExerciser.Reentered.selector;
+                lockHeld = bytes4(err) == GreekFlashExerciseV3.Reentered.selector;
             }
             try ex.uniswapV3SwapCallback(1, -1, data) {}
             catch (bytes memory err) {
-                callbackClosed = bytes4(err) == GreekFlashExerciser.Unauthorized.selector;
+                callbackClosed = bytes4(err) == GreekFlashExerciseV3.Unauthorized.selector;
             }
             if (lockHeld && callbackClosed) ++refused;
         }

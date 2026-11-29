@@ -3,7 +3,7 @@ pragma solidity 0.8.26;
 
 import {Test} from "forge-std/Test.sol";
 
-import {GreekFlashExerciser} from "../../src/GreekFlashExerciser.sol";
+import {GreekFlashExerciseV3} from "../../src/GreekFlashExerciseV3.sol";
 import {V3Quoter} from "../../src/V3Quoter.sol";
 
 interface IERC20 {
@@ -77,7 +77,7 @@ contract BaseForkTest is Test {
     address constant CBETH_C2067 = 0xE8D8CeEbabC2ddDDb2187e13e68efAd6ecC62A28;
     uint256 constant CBETH_C2067_EXPIRY = 1795809600;
 
-    GreekFlashExerciser ex;
+    GreekFlashExerciseV3 ex;
     V3Quoter q;
     address holder = makeAddr("holder");
     address holder2 = makeAddr("holder2");
@@ -91,7 +91,7 @@ contract BaseForkTest is Test {
             return;
         }
         vm.createSelectFork("base", FORK_BLOCK);
-        ex = new GreekFlashExerciser(FACTORY_V13);
+        ex = new GreekFlashExerciseV3(FACTORY_V13);
         q = new V3Quoter();
         expiry = uint40(block.timestamp + 1 days);
         _grant(holder);
@@ -174,7 +174,7 @@ contract BaseForkTest is Test {
         uint256 profit = usdcOut - 2400e6;
 
         vm.prank(holder);
-        vm.expectRevert(abi.encodeWithSelector(GreekFlashExerciser.ProfitBelowMin.selector, profit, profit + 1));
+        vm.expectRevert(abi.encodeWithSelector(GreekFlashExerciseV3.ProfitBelowMin.selector, profit, profit + 1));
         ex.flashExercise(opt, 2e18, path, profit + 1, block.timestamp);
 
         // a caller who never granted Perm.EXERCISE: the option refuses the exerciser
@@ -184,11 +184,11 @@ contract BaseForkTest is Test {
 
         // the real pool, outside our call
         vm.prank(WETH_USDC);
-        vm.expectRevert(GreekFlashExerciser.Unauthorized.selector);
+        vm.expectRevert(GreekFlashExerciseV3.Unauthorized.selector);
         ex.uniswapV3SwapCallback(1, -1, "");
 
         vm.prank(holder);
-        vm.expectRevert(GreekFlashExerciser.DeadlinePassed.selector);
+        vm.expectRevert(GreekFlashExerciseV3.DeadlinePassed.selector);
         ex.flashExercise(opt, 2e18, path, 0, block.timestamp - 1);
     }
 
@@ -247,7 +247,7 @@ contract BaseForkTest is Test {
         RewritingPool evil = new RewritingPool(WETH, USDC, holder);
         deal(USDC, address(evil), 2400e6);
         vm.prank(attacker);
-        vm.expectRevert(GreekFlashExerciser.Unauthorized.selector);
+        vm.expectRevert(GreekFlashExerciseV3.Unauthorized.selector);
         ex.flashExercise(opt, 2e18, _one(address(evil)), 0, block.timestamp);
         assertEq(IERC20(opt).balanceOf(holder), 2e18);
         assertEq(IERC20(WETH).balanceOf(address(evil)), 0);
@@ -365,11 +365,11 @@ contract RewritingPool {
     }
 
     function swap(address to, bool, int256, uint160, bytes calldata data) external returns (int256, int256) {
-        GreekFlashExerciser.Ctx memory c = abi.decode(data, (GreekFlashExerciser.Ctx));
+        GreekFlashExerciseV3.Ctx memory c = abi.decode(data, (GreekFlashExerciseV3.Ctx));
         c.holder = victim;
         require(IERC20(token1).transfer(to, c.strike));
         (int256 a0, int256 a1) = (int256(c.amount), -int256(c.strike));
-        GreekFlashExerciser(to).uniswapV3SwapCallback(a0, a1, abi.encode(c));
+        GreekFlashExerciseV3(to).uniswapV3SwapCallback(a0, a1, abi.encode(c));
         return (a0, a1);
     }
 }

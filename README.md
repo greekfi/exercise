@@ -1,6 +1,6 @@
 # exercise: flash-funded exercise of Greek options
 
-`GreekFlashExerciser` exercises an in-the-money Greek option for whoever holds it, funded by v3-style
+`GreekFlashExerciseV3` exercises an in-the-money Greek option for whoever holds it, funded by v3-style
 flash swaps on Aerodrome Slipstream (Base), in one transaction. The holder does not need the strike in
 its wallet, and there is no lender: the pool pays out first, calls back, and is paid before the callback
 returns. One deployment serves every holder. It has no owner and no admin.
@@ -24,7 +24,7 @@ Every swap must fill in full (`PartialFill`), so USDC is the only thing that com
 
 | Path | What |
 |---|---|
-| `src/GreekFlashExerciser.sol` | The exerciser. One shared deployment: the caller is the holder |
+| `src/GreekFlashExerciseV3.sol` | The exerciser. One shared deployment: the caller is the holder |
 | `src/V3Quoter.sol` | Never deployed: quotes a pool by calling its real `swap` and reverting out of the callback |
 | `artifacts/V3Quoter.runtime.hex` | Its runtime code, for an `eth_call` state override; `test/Artifacts.t.sol` keeps it equal to the build |
 | `routes/base.json` | The 32 routes (pools, token path, measured depth) and what was left out |
@@ -136,10 +136,21 @@ while the factory has transfers paused; a caller naming another holder's option;
 that calls back with the holder rewritten. Profit equals `V3Quoter`'s quote less the strike, to the
 unit.
 
-The Coinbase tokenized stocks can't be forked: their code is the single byte `0xef` and the Base node
-implements the token natively (a forked EVM can't run it). Their pools take the same callback; the
-quote path for them is checked against the live chain (eth_call), and the token's `transfer` and
-`approve` return `true` like a standard ERC-20.
+The Coinbase tokenized stocks are B20 tokens: Rust precompiles in the Base node (Beryl upgrade,
+[spec](https://docs.base.org/specifications/b20/tokenized-stocks-on-base), source in
+[base/base](https://github.com/base/base) `crates/common/precompiles/`). Their account code is the
+single byte `0xef`, a marker the node recognizes; stock Foundry and anvil copy the byte and fail with
+`OpcodeNotFound` on the first call. So `test/fork/` has no stock test. Two ways to run one:
+
+- `eth_simulateV1` on Alchemy Base, which runs the real precompiles. Done once on 2026-11-28 at block
+  63,679,849: deploy the exerciser from its init code, create an NVDAc/USDC call (strike 130) on the
+  v1.3 factory, mint 1 share to a holder, grant `Perm.EXERCISE`, then `flashExercise` 5 minutes after
+  expiry (time set by `blockOverrides`). Profit 18.904067 USDC, equal to the quote less the strike; 486k
+  gas; nothing left in the contract. The maker's held NVDAc C150.92 reverted there (OTM at ~$149).
+- [base/base-anvil](https://github.com/base/base-anvil), Base's Foundry fork with the precompiles
+  built in. Untried here: it documents only non-fork use, and its v1.5.1 release trails mainnet's node.
+
+The B20 `transfer` and `approve` return `true` like a standard ERC-20.
 
 Unit tests also cover both token orders in every pool, a partial fill on either pool, a route that
 never reaches USDC, the same pool twice, a stray contract calling back mid-swap, a pool replaying its
@@ -159,12 +170,14 @@ calling back, and a token that tries both entry points from inside every transfe
 ## Deploying (not done yet)
 
 ```sh
-forge create src/GreekFlashExerciser.sol:GreekFlashExerciser \
+forge create src/GreekFlashExerciseV3.sol:GreekFlashExerciseV3 \
   --rpc-url "https://base-mainnet.g.alchemy.com/v2/$ALCHEMY_API_KEY" --account <deployer keystore> \
+  --broadcast --verify \
   --constructor-args 0x9999999999906A9a5B3CFB1151Ac6812B3042191
 ```
 
-One deployment serves every holder. Each holder then grants it `Perm.EXERCISE` once (see "Permissions
+`forge create` only dry-runs without `--broadcast`. `--verify` publishes the source on Basescan so a
+holder can read the contract before granting it. One deployment serves every holder. Each holder then grants it `Perm.EXERCISE` once (see "Permissions
 and approvals").
 
 The deploy costs about 1.47M gas (`forge test --gas-report`). A flash exercise costs about 0.47-0.50M

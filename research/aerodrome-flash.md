@@ -62,7 +62,7 @@ Buy-side depth (puts) is the thinner side for weETH ($10k), wstETH ($2.5k), AVGO
 
 ## What changed in the code
 
-- `src/GreekFlashExerciser.sol`: v3 flash swaps over 1–2 pools instead of a v4 `unlock` (the v4
+- `src/GreekFlashExerciseV3.sol`: v3 flash swaps over 1–2 pools instead of a v4 `unlock` (the v4
   version lived in greekfi/maker `contracts/` until 2026-11-21; see its docs/research/uniswap-v4-flash.md).
   Fork tests: profit equals the quote to the unit; 0.50–0.53M gas on one pool, 0.76–0.97M on two.
 - `src/V3Quoter.sol`: the quoter consumers inject by state override (`artifacts/V3Quoter.runtime.hex`).
@@ -72,8 +72,7 @@ Buy-side depth (puts) is the thinner side for weETH ($10k), wstETH ($2.5k), AVGO
 
 ## Not covered
 
-- **Stocks in Foundry.** Their token code is the single byte `0xef` (the node implements them), so a
-  fork can't run them; the contract path is the same as for WETH and cbBTC, and the quote path was
-  checked live. The token's `transfer` and `approve` return `true`.
+- **Stocks in Foundry.** They are B20 precompiles (code `0xef`), which stock Foundry can't run. A full
+  NVDAc flash exercise passed under `eth_simulateV1` on 2026-11-28 (README, "Tests"). The token's `transfer` and `approve` return `true`.
 - **Stock market files still say `exercise.funding: off`**, so stock calls aren't quoted. Held stock
   options would now flash-exercise. Turning stock quoting on is a separate decision.

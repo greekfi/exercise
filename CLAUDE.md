@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-greekfi/exercise (private): `GreekFlashExerciser` exercises an ITM Greek option in one transaction, funded by v3-style
+greekfi/exercise (private): `GreekFlashExerciseV3` exercises an ITM Greek option in one transaction, funded by v3-style
 flash swaps on Aerodrome Slipstream (Base). `README.md` has the design, interface, approvals, safety properties and Base
 addresses. Cross-repo facts (versions, addresses, maker): `~/_greek/AGENTS.md`.
 
@@ -39,7 +39,8 @@ forge test -vv                                 # plus Base fork tests; needs ALC
 
 ## Gotchas
 
-- Coinbase tokenized stocks can't run in a fork (their code is the single byte `0xef`), so fork tests cover WETH,
-  cbBTC and the LSTs only. Stock routes are checked against the live chain by `eth_call`.
+- Coinbase tokenized stocks are B20 precompiles in the Base node (code `0xef`), so stock Foundry/anvil fail on them
+  with `OpcodeNotFound` and `test/fork/` covers WETH, cbBTC and the LSTs only. Test a stock exercise with
+  `eth_simulateV1` on Alchemy Base (it runs the real precompiles; README, "Tests"), or try base/base-anvil.
 - Send exercises with a low priority fee: the Aerodrome pools charge an MEV tax that grows with it, and `minProfit`
   has to absorb it.

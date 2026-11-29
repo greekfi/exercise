@@ -9,7 +9,7 @@ interface IV3PoolQ {
 /// @title  V3Quoter
 /// @notice Never deployed. Quotes a v3-style pool (Aerodrome Slipstream, Uniswap v3) by calling its real
 ///         `swap` and reverting out of the callback with the deltas, so the quote is exactly what
-///         GreekFlashExerciser would get in the same block. Used through eth_call with a state override
+///         GreekFlashExerciseV3 would get in the same block. Used through eth_call with a state override
 ///         (hedger/flash_exercise.py embeds this runtime code) and by the fork tests.
 contract V3Quoter {
     uint160 private constant MIN = 4295128740;

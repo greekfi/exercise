@@ -40,7 +40,7 @@ interface IV3Pool {
     ) external returns (int256 amount0, int256 amount1);
 }
 
-/// @title  GreekFlashExerciser
+/// @title  GreekFlashExerciseV3
 /// @notice Exercise an ITM Greek option without fronting the strike, with v3-style flash swaps (Aerodrome
 ///         Slipstream, or Uniswap v3) over one or two pools ordered from the underlying to USDC. Any holder
 ///         can call it for their own options after granting it `Perm.EXERCISE` on the Greek factory. The
@@ -53,7 +53,7 @@ interface IV3Pool {
 ///         With two pools the first pool's callback swaps on the second (LST -> WETH -> USDC). Every swap
 ///         must fill in full. The USDC left over is the profit, sent to the caller; it must reach
 ///         `minProfit`.
-contract GreekFlashExerciser {
+contract GreekFlashExerciseV3 {
     error Unauthorized();
     error Reentered();
     error UntrustedOption();
