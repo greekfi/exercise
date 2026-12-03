@@ -27,7 +27,7 @@ Every swap must fill in full (`PartialFill`), so USDC is the only thing that com
 | `src/GreekFlashExerciseV3.sol` | The exerciser. One shared deployment: the caller is the holder |
 | `src/V3Quoter.sol` | Never deployed: quotes a pool by calling its real `swap` and reverting out of the callback |
 | `artifacts/V3Quoter.runtime.hex` | Its runtime code, for an `eth_call` state override; `test/Artifacts.t.sol` keeps it equal to the build |
-| `routes/base.json` | The 32 routes (pools, token path, measured depth) and what was left out |
+| `routes/base.json` | The 33 routes (pools, token path, measured depth) and what was left out |
 | `research/aerodrome-flash.md` | Why Aerodrome, every market's depth, the scan scripts and raw quotes |
 
 ## Consumers
