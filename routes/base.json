@@ -168,6 +168,22 @@
       }
     },
     {
+      "symbol": "ANTc",
+      "underlying": "0xb20000000000000000000016e38FD364d271Ba28",
+      "pools": [
+        "0x599C4225FE90214795a0be228D20d7680f8CED15"
+      ],
+      "tokens": [
+        "0xb20000000000000000000016e38FD364d271Ba28",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "depth_1pct_usd": {
+        "sell": 50000,
+        "buy": 50000,
+        "of": "pool"
+      }
+    },
+    {
       "symbol": "AVGOc",
       "underlying": "0xB200000000000000000000Fc737aeA6196aB5a4c",
       "pools": [

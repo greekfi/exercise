@@ -47,6 +47,6 @@ contract RoutesForkTest is Test {
                 assertGt(p.liquidity(), 0, sym);
             }
         }
-        assertEq(n, 32, "routes");
+        assertEq(n, 33, "routes");
     }
 }
