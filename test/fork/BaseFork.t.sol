@@ -170,7 +170,7 @@ contract BaseForkTest is Test {
         address opt = _write(WETH, USDC, 1200e18, false, 2e18);
         vm.warp(expiry + 300);
         address[] memory path = _one(WETH_USDC);
-        (uint256 usdcOut,) = q.quote(WETH_USDC, WETH, int256(2e18));
+        (uint256 usdcOut,) = q.quoteExact(WETH_USDC, WETH, int256(2e18));
         uint256 profit = usdcOut - 2400e6;
 
         vm.prank(holder);
@@ -264,7 +264,7 @@ contract BaseForkTest is Test {
         uint256 out = amount;
         address tin = coll;
         for (uint256 i; i < path.length; ++i) {
-            (out,) = q.quote(path[i], tin, int256(out));
+            (out,) = q.quoteExact(path[i], tin, int256(out));
             tin = i == 0 && path.length == 2 ? WETH : tin;
         }
         uint256 profit = _run(opt, amount, path, out - strike);
@@ -283,7 +283,7 @@ contract BaseForkTest is Test {
         address tout = underlying;
         for (uint256 i; i < path.length; ++i) {
             address tin = i + 1 < path.length ? WETH : USDC;
-            (, owed) = q.quote(path[i], tin, -int256(owed));
+            (, owed) = q.quoteExact(path[i], tin, -int256(owed));
             tout = tin;
         }
         uint256 profit = _run(opt, amount, path, amount - owed);

@@ -36,6 +36,7 @@ greekfi/maker vendors `routes/base.json` and `artifacts/V3Quoter.runtime.hex` in
 `hedger/vendor/exercise/` with the commit they came from (`SOURCE`). Its `hedger/flash_exercise.py`
 quotes the routes (eth_call of `V3Quoter` under a state override) and builds the calldata. To ship a
 change here to the maker: merge here, copy the two files, update `SOURCE`, run the maker's tests.
+Adopting `quoteExact` also requires updating the consumer's encoded function selector.
 
 A consumer grants the exerciser `Perm.EXERCISE` once per holder address (see "Permissions and
 approvals") and then sends only `flashExercise`. There is no per-option approve.
@@ -60,7 +61,10 @@ the callback name) and Uniswap v3 itself. The routes use Aerodrome's "Canonical 
 `research/aerodrome-flash.md`).
 
 `V3Quoter` is never deployed. It quotes a pool by calling its real `swap` and reverting out of the
-callback, so a quote equals what the exerciser gets in the same block.
+callback. `quote` returns the actual fill, including partial fills. Use
+`quoteExact(address pool, address tokenIn, int256 spec)` for each hop when preparing an exercise.
+It reverts with `PartialFill` unless the pool is owed all of a positive `spec` (exact input) or pays
+all of `-spec` for a negative `spec` (exact output). Both methods return `(uint256 paid, uint256 owed)`.
 
 ## Permissions and approvals
 

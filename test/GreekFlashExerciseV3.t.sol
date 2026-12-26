@@ -4,6 +4,7 @@ pragma solidity 0.8.26;
 import {Test} from "forge-std/Test.sol";
 
 import {GreekFlashExerciseV3} from "../src/GreekFlashExerciseV3.sol";
+import {V3Quoter} from "../src/V3Quoter.sol";
 import {MockERC20, MockGreekFactory, MockOption, MockReceipt, MockV3Pool} from "./mocks/Mocks.sol";
 
 /// Unit tests against fixed-price v3-style mock pools, with mock Greek options.
@@ -14,6 +15,7 @@ contract GreekFlashExerciseV3Test is Test {
     MockERC20 lst; // 18 decimals, priced in WETH (cbETH-like)
     MockGreekFactory factory;
     GreekFlashExerciseV3 ex;
+    V3Quoter q;
 
     address holder = makeAddr("holder");
     address holder2 = makeAddr("holder2");
@@ -41,6 +43,7 @@ contract GreekFlashExerciseV3Test is Test {
         lst = new MockERC20("Liquid staked ETH", "LST", 18);
         factory = new MockGreekFactory();
         ex = new GreekFlashExerciseV3(address(factory));
+        q = new V3Quoter();
         _grant(holder);
 
         btcUsdc = _pool(wbtc, usdc, 600, 1, 500); // 1e8 raw WBTC -> 60,000e6 raw USDC
@@ -142,6 +145,138 @@ contract GreekFlashExerciseV3Test is Test {
         k = bound(k, 2300e18, 10_000e18);
         MockOption opt = _option(usdc, lst, _inv(k), true, amount);
         _run(opt, amount, _two(lstWeth, wethUsdc), 0);
+        _assertClean(opt);
+    }
+
+    // ---------------------------------------------------------------- quotes
+
+    function testFuzz_quoteExact_callPartialFill(bool flipped) public {
+        MockV3Pool pool = flipped ? usdcBtc : btcUsdc;
+        pool.setMaxOut(5500e6);
+        MockOption opt = _option(wbtc, usdc, 50_000e18, false, 0.1e8);
+        (uint256 paid, uint256 owed) = q.quote(address(pool), address(wbtc), int256(0.1e8));
+        uint256 profit = paid - opt.receiptC().toConsideration(0.1e8, true);
+        assertEq(profit, 500e6, "raw quote appears profitable");
+
+        vm.prank(holder);
+        vm.expectRevert(GreekFlashExerciseV3.PartialFill.selector);
+        ex.flashExercise(address(opt), 0.1e8, _one(pool), profit, block.timestamp);
+        assertEq(opt.balanceOf(holder), 0.1e8);
+        assertEq(owed, 9_171_252, "raw quote preserves the partial fill");
+        vm.expectRevert(V3Quoter.PartialFill.selector);
+        q.quoteExact(address(pool), address(wbtc), int256(0.1e8));
+        _assertClean(opt);
+    }
+
+    function testFuzz_quoteExact_putPartialFill(bool flipped) public {
+        MockV3Pool pool = flipped ? usdcBtc : btcUsdc;
+        pool.setMaxOut(0.09e8);
+        MockOption opt = _option(usdc, wbtc, _inv(70_000e18), true, 7000e6);
+        uint256 need = opt.receiptC().toConsideration(7000e6, true);
+        (uint256 paid, uint256 owed) = q.quote(address(pool), address(usdc), -int256(need));
+        assertLt(owed, 7000e6, "raw quote appears profitable");
+
+        vm.prank(holder);
+        vm.expectRevert(); // The partial buy cannot supply the consideration needed to exercise.
+        ex.flashExercise(address(opt), 7000e6, _one(pool), 7000e6 - owed, block.timestamp);
+        assertEq(opt.balanceOf(holder), 7000e6);
+        assertEq(paid, 0.09e8, "raw quote preserves the partial fill");
+        vm.expectRevert(V3Quoter.PartialFill.selector);
+        q.quoteExact(address(pool), address(usdc), -int256(need));
+        _assertClean(opt);
+    }
+
+    function testFuzz_quoteExact_callPartialSecondHop(bool flipped) public {
+        MockV3Pool first = flipped ? wethLst : lstWeth;
+        MockV3Pool second = flipped ? usdcWeth : wethUsdc;
+        second.setMaxOut(2100e6);
+        MockOption opt = _option(lst, usdc, 2000e18, false, 1e18);
+        (uint256 wethOut,) = q.quoteExact(address(first), address(lst), int256(1e18));
+        (uint256 paid, uint256 owed) = q.quote(address(second), address(weth), int256(wethOut));
+        assertLt(owed, wethOut, "second hop is partial");
+        uint256 profit = paid - opt.receiptC().toConsideration(1e18, true);
+        assertEq(profit, 100e6, "raw quote appears profitable");
+
+        vm.prank(holder);
+        vm.expectRevert(GreekFlashExerciseV3.PartialFill.selector);
+        ex.flashExercise(address(opt), 1e18, _two(first, second), profit, block.timestamp);
+        assertEq(opt.balanceOf(holder), 1e18);
+        vm.expectRevert(V3Quoter.PartialFill.selector);
+        q.quoteExact(address(second), address(weth), int256(wethOut));
+        _assertClean(opt);
+    }
+
+    function testFuzz_quoteExact_putPartialSecondHop(bool flipped) public {
+        MockV3Pool first = flipped ? wethLst : lstWeth;
+        MockV3Pool second = flipped ? usdcWeth : wethUsdc;
+        second.setMaxOut(1e18);
+        MockOption opt = _option(usdc, lst, _inv(2400e18), true, 2400e6);
+        uint256 need = opt.receiptC().toConsideration(2400e6, true);
+        (, uint256 wethOwed) = q.quoteExact(address(first), address(weth), -int256(need));
+        (uint256 paid, uint256 owed) = q.quote(address(second), address(usdc), -int256(wethOwed));
+        assertLt(paid, wethOwed, "second hop is partial");
+        assertLt(owed, 2400e6, "raw quote appears profitable");
+
+        vm.prank(holder);
+        vm.expectRevert(); // The second pool cannot supply the WETH owed to the first pool.
+        ex.flashExercise(address(opt), 2400e6, _two(first, second), 2400e6 - owed, block.timestamp);
+        assertEq(opt.balanceOf(holder), 2400e6);
+        vm.expectRevert(V3Quoter.PartialFill.selector);
+        q.quoteExact(address(second), address(usdc), -int256(wethOwed));
+        _assertClean(opt);
+    }
+
+    function testFuzz_quoteExact_callFullFill(bool flipped) public {
+        MockV3Pool pool = flipped ? usdcBtc : btcUsdc;
+        MockOption opt = _option(wbtc, usdc, 50_000e18, false, 0.1e8);
+        (uint256 paid, uint256 owed) = q.quoteExact(address(pool), address(wbtc), int256(0.1e8));
+        (uint256 rawPaid, uint256 rawOwed) = q.quote(address(pool), address(wbtc), int256(0.1e8));
+        assertEq(paid, rawPaid);
+        assertEq(owed, rawOwed);
+        assertEq(owed, 0.1e8);
+        uint256 profit = paid - opt.receiptC().toConsideration(0.1e8, true);
+        assertEq(_run(opt, 0.1e8, _one(pool), profit), profit);
+        _assertClean(opt);
+    }
+
+    function testFuzz_quoteExact_putFullFill(bool flipped) public {
+        MockV3Pool pool = flipped ? usdcBtc : btcUsdc;
+        MockOption opt = _option(usdc, wbtc, _inv(70_000e18), true, 7000e6);
+        uint256 need = opt.receiptC().toConsideration(7000e6, true);
+        (uint256 paid, uint256 owed) = q.quoteExact(address(pool), address(usdc), -int256(need));
+        (uint256 rawPaid, uint256 rawOwed) = q.quote(address(pool), address(usdc), -int256(need));
+        assertEq(paid, rawPaid);
+        assertEq(owed, rawOwed);
+        assertEq(paid, need);
+        uint256 profit = 7000e6 - owed;
+        assertEq(_run(opt, 7000e6, _one(pool), profit), profit);
+        _assertClean(opt);
+    }
+
+    function testFuzz_quoteExact_callFullFillTwoPools(bool flipped) public {
+        MockV3Pool first = flipped ? wethLst : lstWeth;
+        MockV3Pool second = flipped ? usdcWeth : wethUsdc;
+        MockOption opt = _option(lst, usdc, 2000e18, false, 1e18);
+        (uint256 wethOut, uint256 underlyingOwed) = q.quoteExact(address(first), address(lst), int256(1e18));
+        (uint256 usdcOut, uint256 wethOwed) = q.quoteExact(address(second), address(weth), int256(wethOut));
+        assertEq(underlyingOwed, 1e18);
+        assertEq(wethOwed, wethOut);
+        uint256 profit = usdcOut - opt.receiptC().toConsideration(1e18, true);
+        assertEq(_run(opt, 1e18, _two(first, second), profit), profit);
+        _assertClean(opt);
+    }
+
+    function testFuzz_quoteExact_putFullFillTwoPools(bool flipped) public {
+        MockV3Pool first = flipped ? wethLst : lstWeth;
+        MockV3Pool second = flipped ? usdcWeth : wethUsdc;
+        MockOption opt = _option(usdc, lst, _inv(2400e18), true, 2400e6);
+        uint256 need = opt.receiptC().toConsideration(2400e6, true);
+        (uint256 underlyingOut, uint256 wethOwed) = q.quoteExact(address(first), address(weth), -int256(need));
+        (uint256 wethOut, uint256 usdcOwed) = q.quoteExact(address(second), address(usdc), -int256(wethOwed));
+        assertEq(underlyingOut, need);
+        assertEq(wethOut, wethOwed);
+        uint256 profit = 2400e6 - usdcOwed;
+        assertEq(_run(opt, 2400e6, _two(first, second), profit), profit);
         _assertClean(opt);
     }
 
@@ -558,9 +693,13 @@ contract ReenteringToken is MockERC20 {
 
     constructor(string memory n, string memory s, uint8 d) MockERC20(n, s, d) {}
 
-    function arm(GreekFlashExerciseV3 ex_, address option_, uint256 amount_, address[] memory pools_, bytes memory data_)
-        external
-    {
+    function arm(
+        GreekFlashExerciseV3 ex_,
+        address option_,
+        uint256 amount_,
+        address[] memory pools_,
+        bytes memory data_
+    ) external {
         (ex, option, amount, pools, data) = (ex_, option_, amount_, pools_, data_);
     }
 
